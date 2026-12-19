@@ -1,7 +1,53 @@
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
+import sqlite3
+from contextlib import asynccontextmanager
 
-app = FastAPI(title="API Health Monitor", version="0.1.0")
+from app.schemas import TargetCreate, TargetResponse
+from app.repository import create_target, list_targets, get_target_by_id, delete_target
+from app.config import DatabaseConfig
+from app.database import init_db
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    init_db(db_path=DatabaseConfig.DB_PATH)
+    yield
+
+
+app = FastAPI(title="API Health Monitor", version="0.1.0", lifespan=lifespan)
+
 
 @app.get("/health")
 def health_check() -> dict[str, str]:
     return {"status": "ok"}
+
+
+@app.post("/targets", response_model=TargetResponse, status_code=201)
+def create_target_api(payload: TargetCreate):
+    try:
+        return create_target(**payload.model_dump(), db_path=DatabaseConfig.DB_PATH)
+    except sqlite3.IntegrityError:
+        raise HTTPException(status_code=409, detail="Target with this url and method already exists")
+
+
+@app.get("/targets", response_model=list[TargetResponse])
+def list_targets_api():
+    return list_targets(db_path=DatabaseConfig.DB_PATH)
+
+
+@app.get("/targets/{target_id}", response_model=TargetResponse)
+def get_target_api_by_id(target_id: int):
+    target = get_target_by_id(target_id, db_path=DatabaseConfig.DB_PATH)
+
+    if target is None:
+        raise HTTPException(status_code=404, detail="Target API not found")
+
+    return target
+
+
+@app.delete("/targets/{target_id}", status_code=204)
+def delete_target_api(target_id: int):
+    deleted = delete_target(target_id, db_path=DatabaseConfig.DB_PATH)
+
+    if not deleted:
+        raise HTTPException(status_code=404, detail="Target API not found")
