@@ -67,3 +67,41 @@ def delete_target(target_id: int, db_path: Path = DatabaseConfig.DB_PATH) -> boo
         )
 
         return cur.rowcount > 0
+
+
+def create_check_log(target_id: int, is_success: int, status_code: int | None = None, latency_ms: float | None = None,
+                     error_message: str | None = None, db_path: Path = DatabaseConfig.DB_PATH) -> dict:
+    with db_session(db_path) as conn:
+        cur = conn.execute(
+            """
+            INSERT INTO check_logs
+                (target_id, is_success, status_code, latency_ms, error_message)
+            VALUES (?, ?, ?, ?, ?)
+            """,
+            (target_id, is_success, status_code, latency_ms, error_message)
+        )
+        row = conn.execute(
+            """
+            SELECT *
+            FROM check_logs
+            WHERE id = ?
+            """,
+            (cur.lastrowid,)
+        ).fetchone()
+
+        return dict(row)
+
+
+def list_check_logs(target_id: int, limit: int = 20, db_path: Path = DatabaseConfig.DB_PATH) -> list[dict]:
+    with db_session(db_path) as conn:
+        rows = conn.execute(
+            """
+            SELECT *
+            FROM check_logs
+            WHERE target_id = ?
+            ORDER BY id DESC LIMIT ?
+            """,
+            (target_id, limit)
+        ).fetchall()
+
+        return [dict(row) for row in rows]

@@ -3,7 +3,8 @@ from pathlib import Path
 import pytest
 
 from app.database import init_db
-from app.repository import create_target, get_target_by_id, list_targets, delete_target
+from app.repository import create_target, get_target_by_id, list_targets, delete_target, create_check_log, \
+    list_check_logs
 
 
 @pytest.fixture
@@ -67,3 +68,35 @@ def test_delete_not_exist(database: Path):
     deleted = delete_target(999, db_path=database)
 
     assert deleted is False
+
+
+def test_create_and_select_by_desc(database: Path):
+    created = create_target(name="Tom", url="https://google.com", db_path=database)
+    create_check_log(created["id"], 1, db_path=database)
+    create_check_log(created["id"], 0, db_path=database)
+
+    selected = list_check_logs(created["id"], db_path=database)
+
+    assert len(selected) == 2
+    assert selected[0]["id"] > selected[1]["id"]
+    assert selected[0]["is_success"] == 0
+
+
+def test_limit_target_count(database: Path):
+    limited = list_check_logs(1,db_path=database)
+
+    assert limited == []
+
+    created = create_target(name="Tom", url="https://google.com", db_path=database)
+    create_check_log(created["id"], 1, db_path=database)
+    create_check_log(created["id"], 0, db_path=database)
+    create_check_log(created["id"], 1, db_path=database)
+    selected = list_check_logs(created["id"], 2, db_path=database)
+
+    assert len(selected) == 2
+    assert selected[0]["id"] > selected[1]["id"]
+
+
+def test_foreign_blocks_orphan_log(database: Path):
+    with pytest.raises(sqlite3.IntegrityError):
+        create_check_log(999, 0, db_path=database)

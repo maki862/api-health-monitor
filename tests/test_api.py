@@ -1,6 +1,7 @@
 from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
+
 from app.database import init_db
 from app.config import DatabaseConfig
 from app.main import app
@@ -72,3 +73,55 @@ def test_not_exist_delete(client: TestClient):
     resp = client.delete("/targets/999")
 
     assert resp.status_code == 404
+
+
+def test_create_log_success(client: TestClient, monkeypatch: pytest.MonkeyPatch):
+    fake_data = {"is_success": 1, "status_code": 200, "latency_ms": 5.0, "error_message": None}
+
+    def fake_probe(*args, **kwargs):
+        return fake_data
+
+    monkeypatch.setattr("app.services.probe_target", fake_probe)
+    resp_created = client.post("/targets", json={"name": "Tom", "url": "https://www.google.com"})
+    target_id = resp_created.json()["id"]
+    resp_checked = client.post(f"/targets/{target_id}/check")
+
+    assert resp_checked.status_code == 200
+    assert resp_checked.json()["target_id"] == target_id
+    assert resp_checked.json()["is_success"] == 1
+    assert resp_checked.json()["status_code"] == 200
+
+
+def test_create_not_exist_fail(client: TestClient):
+    resp = client.post("/targets/999/check")
+
+    assert resp.status_code == 404
+
+
+def test_get_list_check_logs_success(client: TestClient, monkeypatch: pytest.MonkeyPatch):
+    fake_data = {"is_success": 1, "status_code": 200, "latency_ms": 4.0, "error_message": None}
+
+    def fake_probe(*args, **kwargs):
+        return fake_data
+
+    monkeypatch.setattr("app.services.probe_target", fake_probe)
+    resp_created = client.post("/targets", json={"name": "Tom", "url": "https://www.google.com"})
+    target_id = resp_created.json()["id"]
+    client.post(f"/targets/{target_id}/check")
+    client.post(f"/targets/{target_id}/check")
+    client.post(f"/targets/{target_id}/check")
+    resp_checked = client.get(f"/targets/{target_id}/logs?limit=2")
+
+    assert resp_checked.status_code == 200
+    assert len(resp_checked.json()) == 2
+    assert resp_checked.json()[0]["id"] > resp_checked.json()[1]["id"]
+
+
+def test_get_list_check_logs_fail(client: TestClient):
+    resp_one = client.get("/targets/999/logs")
+
+    assert resp_one.status_code == 404
+
+    resp_two = client.get("/targets/999/logs?limit=0")
+
+    assert resp_two.status_code == 422

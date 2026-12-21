@@ -17,3 +17,13 @@ class TargetResponse(TargetCreate):
     id: int
     created_at: str
     updated_at: str
+
+
+class CheckLogResponse(BaseModel):
+    id: int
+    target_id: int
+    is_success: Literal[0, 1]
+    status_code: int | None = None
+    latency_ms: float | None = None
+    error_message: str | None = None
+    checked_at: str
