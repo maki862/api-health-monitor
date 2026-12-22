@@ -27,3 +27,12 @@ class CheckLogResponse(BaseModel):
     latency_ms: float | None = None
     error_message: str | None = None
     checked_at: str
+
+class AlertStateResponse(BaseModel):
+    target_id: int
+    status: Literal["unknown", "healthy", "alerting"] = "unknown"
+    consecutive_failures: int = Field(default=0, ge=0)
+    last_error: str | None = None
+    last_checked_at: str | None = None
+    last_alerted_at: str | None = None
+    updated_at: str | None = None

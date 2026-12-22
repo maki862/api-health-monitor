@@ -105,3 +105,49 @@ def list_check_logs(target_id: int, limit: int = 20, db_path: Path = DatabaseCon
         ).fetchall()
 
         return [dict(row) for row in rows]
+
+#读取告警状态
+def get_alert_state(target_id: int, db_path: Path = DatabaseConfig.DB_PATH) -> dict | None:
+    with db_session(db_path) as conn:
+        row = conn.execute(
+            """
+            SELECT *
+            FROM alert_states
+            WHERE target_id = ?
+            """,
+            (target_id,)
+        ).fetchone()
+
+        return dict(row) if row else None
+
+#在数据库插入和更新告警状态,返回target_id的告警状态
+def upsert_alert_state(target_id: int, status: str = "unknown", consecutive_failures: int = 0,
+                       last_error: str | None = None, last_checked_at: str | None = None,
+                       last_alerted_at: str | None = None, db_path: Path = DatabaseConfig.DB_PATH) -> dict:
+    with db_session(db_path) as conn:
+        conn.execute(
+            """
+            INSERT INTO alert_states
+            (target_id, status, consecutive_failures, last_error, last_checked_at, last_alerted_at)
+            VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (target_id) DO
+            UPDATE SET
+                status = excluded.status,
+                consecutive_failures = excluded.consecutive_failures,
+                last_error = excluded.last_error,
+                last_checked_at = excluded.last_checked_at,
+                last_alerted_at = excluded.last_alerted_at,
+                updated_at = CURRENT_TIMESTAMP
+            """,
+            (target_id, status, consecutive_failures, last_error, last_checked_at, last_alerted_at)
+        )
+
+        row = conn.execute(
+            """
+            SELECT *
+            FROM alert_states
+            WHERE target_id = ?
+            """,
+            (target_id,)
+        ).fetchone()
+
+        return dict(row)
