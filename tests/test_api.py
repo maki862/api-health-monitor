@@ -125,3 +125,47 @@ def test_get_list_check_logs_fail(client: TestClient):
     resp_two = client.get("/targets/999/logs?limit=0")
 
     assert resp_two.status_code == 422
+
+
+def test_target_exists(client: TestClient):
+    resp = client.get("/targets/999/status")
+
+    assert resp.status_code == 404
+
+
+def test_new_target_not_probe(client: TestClient):
+    resp_created = client.post("/targets", json={"name": "Tom", "url": "https://www.google.com"})
+    target_id = resp_created.json()["id"]
+    resp_status = client.get(f"/targets/{target_id}/status")
+
+    assert resp_status.status_code == 200
+    assert resp_status.json()["status"] == "unknown"
+    assert resp_status.json()["consecutive_failures"] == 0
+    assert resp_status.json()["last_checked_at"] is None
+
+
+def test_self_heal_after_alerting_by_api(client: TestClient, monkeypatch: pytest.MonkeyPatch):
+    resp_created = client.post("/targets",
+                               json={"name": "Tom", "failure_threshold": 2, "url": "https://www.google.com"})
+    target_id = resp_created.json()["id"]
+    fake_data = {"is_success": 0, "status_code": 404, "latency_ms": 5.0, "error_message": "Expected status 200, got 404"}
+
+    def fake_probe(*args, **kwargs):
+        return fake_data
+
+    monkeypatch.setattr("app.services.probe_target", fake_probe)
+    client.post(f"/targets/{target_id}/check")
+    client.post(f"/targets/{target_id}/check")
+    resp_status_fail = client.get(f"/targets/{target_id}/status")
+
+    assert resp_status_fail.status_code == 200
+    assert resp_status_fail.json()["status"] == "alerting"
+    assert resp_status_fail.json()["consecutive_failures"] == 2
+
+    fake_data = {"is_success": 1, "status_code": 200, "latency_ms": 5.0, "error_message": None}
+    client.post(f"/targets/{target_id}/check")
+    resp_status_success = client.get(f"/targets/{target_id}/status")
+
+    assert resp_status_success.status_code == 200
+    assert resp_status_success.json()["status"] == "healthy"
+    assert resp_status_success.json()["consecutive_failures"] == 0

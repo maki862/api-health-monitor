@@ -4,7 +4,7 @@ import pytest
 
 from app.database import init_db
 from app.repository import create_target, get_target_by_id, list_targets, delete_target, create_check_log, \
-    list_check_logs
+    list_check_logs, get_alert_state, upsert_alert_state
 
 
 @pytest.fixture
@@ -83,7 +83,7 @@ def test_create_and_select_by_desc(database: Path):
 
 
 def test_limit_target_count(database: Path):
-    limited = list_check_logs(1,db_path=database)
+    limited = list_check_logs(1, db_path=database)
 
     assert limited == []
 
@@ -100,3 +100,34 @@ def test_limit_target_count(database: Path):
 def test_foreign_blocks_orphan_log(database: Path):
     with pytest.raises(sqlite3.IntegrityError):
         create_check_log(999, 0, db_path=database)
+
+
+def test_get_alert_states(database: Path):
+    res = get_alert_state(999, db_path=database)
+    result = create_target(name="Tom", url="https://google.com", db_path=database)
+    upsert_alert_state(result["id"], status="healthy", consecutive_failures=0, db_path=database)
+    fetched = get_alert_state(result["id"], db_path=database)
+
+    assert res is None
+    assert fetched["status"] == "healthy"
+    assert fetched["target_id"] == result["id"]
+
+
+def test_upsert_alert_state(database: Path):
+    res = create_target(name="Tom", url="https://google.com", db_path=database)
+    res_one = upsert_alert_state(res["id"], status="healthy", consecutive_failures=0, db_path=database)
+    res_two = upsert_alert_state(res["id"], status="alerting", consecutive_failures=3, last_error="timeout",
+                                 db_path=database)
+
+    assert res_two["status"] == "alerting"
+    assert res_two["consecutive_failures"] == 3
+    assert res_two["last_error"] == "timeout"
+
+
+def test_foreign_blocks_orphan_alert_state(database: Path):
+    with pytest.raises(sqlite3.IntegrityError):
+        upsert_alert_state(999, status="unknown", db_path=database)
+
+    res = create_target(name="Tom", url="https://google.com", db_path=database)
+    with pytest.raises(sqlite3.IntegrityError):
+        upsert_alert_state(res["id"], status="error", db_path=database)

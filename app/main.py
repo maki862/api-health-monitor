@@ -2,8 +2,9 @@ from fastapi import FastAPI, HTTPException, Query
 import sqlite3
 from contextlib import asynccontextmanager
 
-from app.schemas import TargetCreate, TargetResponse, CheckLogResponse
-from app.repository import create_target, list_targets, get_target_by_id, delete_target, list_check_logs
+from app.schemas import TargetCreate, TargetResponse, CheckLogResponse, AlertStateResponse
+from app.repository import create_target, list_targets, get_target_by_id, delete_target, list_check_logs, \
+    get_alert_state
 from app.config import DatabaseConfig
 from app.database import init_db
 from app.services import run_check_for_target
@@ -67,3 +68,17 @@ def get_list_check_logs_api(target_id: int, limit: int = Query(default=20, ge=1,
     if not get_target_by_id(target_id, db_path=DatabaseConfig.DB_PATH):
         raise HTTPException(status_code=404, detail="Target API not found")
     return list_check_logs(target_id, limit=limit, db_path=DatabaseConfig.DB_PATH)
+
+
+@app.get("/targets/{target_id}/status", response_model=AlertStateResponse)
+def get_alert_state_api(target_id: int):
+    if not get_target_by_id(target_id, db_path=DatabaseConfig.DB_PATH):
+        raise HTTPException(status_code=404, detail="Target API not found")
+
+    res = get_alert_state(target_id, db_path=DatabaseConfig.DB_PATH)
+
+    if res is None:
+        return {"target_id": target_id, "status": "unknown", "consecutive_failures": 0, "last_error": None,
+                "last_checked_at": None, "last_alerted_at": None, "updated_at": None}
+
+    return res
