@@ -148,7 +148,8 @@ def test_self_heal_after_alerting_by_api(client: TestClient, monkeypatch: pytest
     resp_created = client.post("/targets",
                                json={"name": "Tom", "failure_threshold": 2, "url": "https://www.google.com"})
     target_id = resp_created.json()["id"]
-    fake_data = {"is_success": 0, "status_code": 404, "latency_ms": 5.0, "error_message": "Expected status 200, got 404"}
+    fake_data = {"is_success": 0, "status_code": 404, "latency_ms": 5.0,
+                 "error_message": "Expected status 200, got 404"}
 
     def fake_probe(*args, **kwargs):
         return fake_data
@@ -169,3 +170,48 @@ def test_self_heal_after_alerting_by_api(client: TestClient, monkeypatch: pytest
     assert resp_status_success.status_code == 200
     assert resp_status_success.json()["status"] == "healthy"
     assert resp_status_success.json()["consecutive_failures"] == 0
+
+
+def test_many_targets_stats(client: TestClient, monkeypatch: pytest.MonkeyPatch):
+    resp_created = client.post("/targets", json={"name": "Tom", "url": "https://www.google.com"})
+    target_id = resp_created.json()["id"]
+    fake_data = {"is_success": 1, "status_code": 200, "latency_ms": 10.0, "error_message": None}
+
+    def fake_probe(*args, **kwargs):
+        return fake_data
+
+    monkeypatch.setattr("app.services.probe_target", fake_probe)
+    client.post(f"/targets/{target_id}/check")
+    fake_data = {"is_success": 1, "status_code": 200, "latency_ms": 20.0, "error_message": None}
+    client.post(f"/targets/{target_id}/check")
+    fake_data = {"is_success": 0, "status_code": 200, "latency_ms": None, "error_message": None}
+    client.post(f"/targets/{target_id}/check")
+    resp_stats = client.get(f"/targets/{target_id}/stats")
+
+    assert resp_stats.status_code == 200
+    assert resp_stats.json()["target_id"] == target_id
+    assert resp_stats.json()["total_checks"] == 3
+    assert resp_stats.json()["success_checks"] == 2
+    assert resp_stats.json()["failed_checks"] == 1
+    assert resp_stats.json()["success_rate"] == 66.67
+    assert resp_stats.json()["avg_latency_ms"] == 15.0
+
+
+def test_target_exist_but_zero_record(client: TestClient, monkeypatch: pytest.MonkeyPatch):
+    resp_created = client.post("/targets", json={"name": "Tom", "url": "https://www.google.com"})
+    target_id = resp_created.json()["id"]
+
+    resp_stats = client.get(f"/targets/{target_id}/stats")
+
+    assert resp_stats.status_code == 200
+    assert resp_stats.json()["total_checks"] == 0
+    assert resp_stats.json()["success_checks"] == 0
+    assert resp_stats.json()["failed_checks"] == 0
+    assert resp_stats.json()["success_rate"] == 0.0
+    assert resp_stats.json()["avg_latency_ms"] is None
+
+
+def test_target_not_exist(client: TestClient):
+    resp_stats = client.get(f"/targets/999/stats")
+
+    assert resp_stats.status_code == 404

@@ -4,7 +4,7 @@ import pytest
 
 from app.database import init_db
 from app.repository import create_target, get_target_by_id, list_targets, delete_target, create_check_log, \
-    list_check_logs, get_alert_state, upsert_alert_state
+    list_check_logs, get_alert_state, upsert_alert_state, get_target_stats
 
 
 @pytest.fixture
@@ -131,3 +131,13 @@ def test_foreign_blocks_orphan_alert_state(database: Path):
     res = create_target(name="Tom", url="https://google.com", db_path=database)
     with pytest.raises(sqlite3.IntegrityError):
         upsert_alert_state(res["id"], status="error", db_path=database)
+
+
+def test_get_target_stats_ignores_none_latency(database: Path):
+    res_created = create_target(name="Tom", url="https://google.com", db_path=database)
+    create_check_log(res_created["id"], 0, latency_ms=10.0, db_path=database)
+    create_check_log(res_created["id"], 1, latency_ms=20.0, db_path=database)
+    create_check_log(res_created["id"], 1, db_path=database)
+    res = get_target_stats(res_created["id"], db_path=database)
+
+    assert res["avg_latency_ms"] == 15.0

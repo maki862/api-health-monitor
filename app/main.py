@@ -2,9 +2,9 @@ from fastapi import FastAPI, HTTPException, Query
 import sqlite3
 from contextlib import asynccontextmanager
 
-from app.schemas import TargetCreate, TargetResponse, CheckLogResponse, AlertStateResponse
+from app.schemas import TargetCreate, TargetResponse, CheckLogResponse, AlertStateResponse, TargetStatsResponse
 from app.repository import create_target, list_targets, get_target_by_id, delete_target, list_check_logs, \
-    get_alert_state
+    get_alert_state, get_target_stats
 from app.config import DatabaseConfig
 from app.database import init_db
 from app.services import run_check_for_target
@@ -82,3 +82,10 @@ def get_alert_state_api(target_id: int):
                 "last_checked_at": None, "last_alerted_at": None, "updated_at": None}
 
     return res
+
+
+@app.get("/targets/{target_id}/stats", response_model=TargetStatsResponse)
+def get_target_stats_api(target_id: int):
+    if not get_target_by_id(target_id, db_path=DatabaseConfig.DB_PATH):
+        raise HTTPException(status_code=404, detail="Target API not found")
+    return get_target_stats(target_id, db_path=DatabaseConfig.DB_PATH)
