@@ -36,3 +36,13 @@ class AlertStateResponse(BaseModel):
     last_checked_at: str | None = None
     last_alerted_at: str | None = None
     updated_at: str | None = None
+
+
+class TargetStatsResponse(BaseModel):
+    target_id: int
+    total_checks: int
+    success_checks: int
+    failed_checks: int
+    success_rate: float
+    avg_latency_ms: float | None = None
+

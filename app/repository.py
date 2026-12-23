@@ -106,7 +106,8 @@ def list_check_logs(target_id: int, limit: int = 20, db_path: Path = DatabaseCon
 
         return [dict(row) for row in rows]
 
-#读取告警状态
+
+# 读取告警状态
 def get_alert_state(target_id: int, db_path: Path = DatabaseConfig.DB_PATH) -> dict | None:
     with db_session(db_path) as conn:
         row = conn.execute(
@@ -120,7 +121,8 @@ def get_alert_state(target_id: int, db_path: Path = DatabaseConfig.DB_PATH) -> d
 
         return dict(row) if row else None
 
-#在数据库插入和更新告警状态,返回target_id的告警状态
+
+# 在数据库插入和更新告警状态,返回target_id的告警状态
 def upsert_alert_state(target_id: int, status: str = "unknown", consecutive_failures: int = 0,
                        last_error: str | None = None, last_checked_at: str | None = None,
                        last_alerted_at: str | None = None, db_path: Path = DatabaseConfig.DB_PATH) -> dict:
@@ -151,3 +153,25 @@ def upsert_alert_state(target_id: int, status: str = "unknown", consecutive_fail
         ).fetchone()
 
         return dict(row)
+
+
+def get_target_stats(target_id: int, db_path: Path = DatabaseConfig.DB_PATH) -> dict:
+    with db_session(db_path) as conn:
+        rows = conn.execute(
+            """
+            SELECT *
+            FROM check_logs
+            WHERE target_id = ?
+            """,
+            (target_id,)
+        ).fetchall()
+
+        total_checks = len(rows)
+        success_checks = len([row for row in rows if row["is_success"] == 1])
+        failed_checks = total_checks - success_checks
+        success_rate = round(success_checks / total_checks * 100, 2) if total_checks > 0 else 0.0
+        amount_latency_ms = [row["latency_ms"] for row in rows if row["latency_ms"] is not None]
+        avg_latency_ms = round(sum(amount_latency_ms) / len(amount_latency_ms), 2) if amount_latency_ms else None
+
+        return {"target_id": target_id, "total_checks": total_checks, "success_checks": success_checks,
+                "failed_checks": failed_checks, "success_rate": success_rate, "avg_latency_ms": avg_latency_ms}
