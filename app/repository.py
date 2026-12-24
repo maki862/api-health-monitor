@@ -43,6 +43,11 @@ def get_target_by_id(target_id: int, db_path: Path = DatabaseConfig.DB_PATH) -> 
 
 
 def list_targets(db_path: Path = DatabaseConfig.DB_PATH) -> list[dict]:
+    """
+    查整张表并降序排列
+    :param db_path:
+    :return: [dict]
+    """
     with db_session(db_path) as conn:
         rows = conn.execute(
             """
@@ -93,6 +98,7 @@ def create_check_log(target_id: int, is_success: int, status_code: int | None = 
 
 
 def list_check_logs(target_id: int, limit: int = 20, db_path: Path = DatabaseConfig.DB_PATH) -> list[dict]:
+    """按创建时间倒序查询拨测记录，已转为字典列表；无记录时返回空列表 []。"""
     with db_session(db_path) as conn:
         rows = conn.execute(
             """
@@ -107,7 +113,6 @@ def list_check_logs(target_id: int, limit: int = 20, db_path: Path = DatabaseCon
         return [dict(row) for row in rows]
 
 
-# 读取告警状态
 def get_alert_state(target_id: int, db_path: Path = DatabaseConfig.DB_PATH) -> dict | None:
     with db_session(db_path) as conn:
         row = conn.execute(
@@ -122,7 +127,6 @@ def get_alert_state(target_id: int, db_path: Path = DatabaseConfig.DB_PATH) -> d
         return dict(row) if row else None
 
 
-# 在数据库插入和更新告警状态,返回target_id的告警状态
 def upsert_alert_state(target_id: int, status: str = "unknown", consecutive_failures: int = 0,
                        last_error: str | None = None, last_checked_at: str | None = None,
                        last_alerted_at: str | None = None, db_path: Path = DatabaseConfig.DB_PATH) -> dict:

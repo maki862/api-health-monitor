@@ -4,6 +4,10 @@ import time
 
 def probe_target(url: str, method: str = "GET", timeout_seconds: float = 5.0, expected_status: int = 200,
                  expected_keyword: str | None = None) -> dict:
+    """对目标 URL 发一次 GET 拨测并返回结果字典（含 is_success、status_code、latency_ms、error_message）。
+
+    超时或连接失败不会抛异常，而是捕获后返回 is_success=0。
+    """
     start = time.perf_counter()
     try:
         resp = requests.request(method, url, timeout=timeout_seconds)

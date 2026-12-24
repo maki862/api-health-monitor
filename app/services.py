@@ -6,6 +6,10 @@ from app.prober import probe_target
 
 
 def run_check_for_target(target_id: int, db_path: Path = DatabaseConfig.DB_PATH) -> dict | None:
+    """执行完整拨测闭环：查目标 -> 发起拨测 -> 写入 check_logs -> 更新 alert_states。
+
+    目标不存在时返回 None（由路由层转成 404）。
+    """
     monitor_target = get_target_by_id(target_id, db_path=db_path)
     if monitor_target is None:
         return None
@@ -17,7 +21,6 @@ def run_check_for_target(target_id: int, db_path: Path = DatabaseConfig.DB_PATH)
 
     log = create_check_log(target_id, **res, db_path=db_path)
 
-    #修改告警状态并更新数据库
     prev = get_alert_state(target_id, db_path=db_path)
 
     old_status = prev["status"] if prev else "unknown"
